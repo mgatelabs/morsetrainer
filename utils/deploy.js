@@ -6,7 +6,7 @@ const root = __dirname;
 const dist = path.join(root, "..", "dist");
 const temp = path.join(root, "..", ".gh-pages-deploy");
 
-const remote = "git@github.com:mgatelabs/morsetrainer.git";
+const remote = "https://github.com/mgatelabs/morsetrainer.git";
 const branch = "gh-pages";
 
 function run(command, args, cwd = temp) {
@@ -65,7 +65,11 @@ try {
 
     console.log("Creating temporary Git repository...");
 
-    run("git", ["init"]);
+    const objectFormat = execFileSync("git", ["rev-parse", "--show-object-format"], {
+        cwd: root,
+        encoding: "utf8"
+    }).trim();
+    run("git", ["init", `--object-format=${objectFormat}`]);
 
     // ------------------------------------------------------------
     // Configure Git identity from the main repository
