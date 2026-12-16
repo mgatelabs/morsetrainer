@@ -1,0 +1,193 @@
+<div class="screen">
+
+  <!-- ── PCB card ──────────────────────────────────────────────── -->
+  <div class="card">
+
+    <div class="card-header">
+      <span class="title-left">MORSE</span>
+      <svg class="antenna-icon" viewBox="0 0 24 24" width="22" height="22">
+        <polygon points="12,2 9,10 15,10" fill="#c8a84b"/>
+        <line x1="12" y1="10" x2="12" y2="22" stroke="#c8a84b" stroke-width="2.5"/>
+        <line x1="6"  y1="22" x2="18" y2="22" stroke="#c8a84b" stroke-width="2.5"/>
+      </svg>
+      <span class="title-right">CODE</span>
+      <!-- Trophy button -->
+      <button class="btn-trophy" (click)="showAchievements = !showAchievements" [class.has-unlocked]="achievementsService.unlockedCount() > 0">
+        <span class="trophy-icon">🏆</span>
+        <span class="trophy-count">{{ achievementsService.unlockedCount() }}/{{ achievementsService.total }}</span>
+      </button>
+    </div>
+
+    <!-- Morse tree SVG -->
+    <svg class="tree-svg"
+         [attr.viewBox]="'0 0 ' + viewWidth + ' ' + viewHeight"
+         preserveAspectRatio="xMidYMin meet">
+
+      @for (n of layoutNodes; track n.node.id) {
+        @if (n.parentX !== null) {
+          <line [attr.x1]="n.parentX" [attr.y1]="n.parentY"
+                [attr.x2]="n.x"       [attr.y2]="n.y"
+                [class.edge-active]="isEdgeActive(n)" class="edge">
+          </line>
+        }
+      }
+
+      @for (n of layoutNodes; track n.node.id) {
+        @if (n.isDash) {
+          <rect [attr.x]="n.x - nodeSize(n.depth)[1]"
+                [attr.y]="n.y - nodeSize(n.depth)[2]"
+                [attr.width]="nodeSize(n.depth)[1] * 2"
+                [attr.height]="nodeSize(n.depth)[2] * 2"
+                rx="3"
+                class="node-shape dash-shape"
+                [class.node-active]="isActive(n)"
+                [class.node-current]="isCurrent(n)">
+          </rect>
+          @if (n.node.letter) {
+            <text [attr.x]="n.x"
+                  [attr.y]="n.y + nodeSize(n.depth)[2] + (n.depth >= 4 ? 11 : 13)"
+                  class="node-label">{{ n.node.letter }}</text>
+          }
+        }
+      }
+
+      @for (n of layoutNodes; track n.node.id) {
+        @if (!n.isDash) {
+          <circle [attr.cx]="n.x" [attr.cy]="n.y"
+                  [attr.r]="nodeSize(n.depth)[0]"
+                  class="node-shape dot-shape"
+                  [class.node-active]="isActive(n)"
+                  [class.node-current]="isCurrent(n)">
+          </circle>
+          @if (n.node.letter) {
+            <text [attr.x]="n.x"
+                  [attr.y]="n.y + nodeSize(n.depth)[0] + (n.depth >= 4 ? 11 : 13)"
+                  class="node-label">{{ n.node.letter }}</text>
+          }
+        }
+      }
+
+    </svg>
+
+    <div class="symbol-row">
+      <span class="symbol-display">{{ currentSymbol || ' ' }}</span>
+    </div>
+
+  </div>
+
+  <!-- ── Tap zone ──────────────────────────────────────────────── -->
+  <div class="tap-wrapper">
+    <div class="tap-area"
+         (pointerdown)="onPointerDown($event)"
+         (pointerup)="onPointerUp($event)"
+         (pointercancel)="onPointerUp($event)"
+         [class.pressed]="isPressed"
+         [class.disabled]="isPlaying">
+      <div class="tap-label">
+        <div class="tap-hints-row">
+          <span class="tap-child tap-child-dot">{{ dotChild }}</span>
+          <div class="tap-key-visual" [class.pressed]="isPressed"></div>
+          <span class="tap-child tap-child-dash">{{ dashChild }}</span>
+        </div>
+        <span class="tap-hint">{{ isPlaying ? 'PLAYING...' : 'TAP · HOLD' }}</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Playback panel (slides up over tap zone from screen bottom) ── -->
+  <div class="playback-panel" [class.open]="showPlayback">
+    <div class="pb-header">
+      <span class="pb-title">PLAYBACK</span>
+      <button class="btn-dismiss" (click)="showPlayback = false; stopPlayback()">✕</button>
+    </div>
+    <input class="pb-input"
+           type="text"
+           placeholder="TYPE TEXT TO PLAY..."
+           [ngModel]="playbackText"
+           (ngModelChange)="onPlaybackInput($event)"
+           maxlength="120"
+           autocomplete="off"
+           autocorrect="off"
+           autocapitalize="characters"
+           spellcheck="false">
+    <div class="pb-controls">
+      <div class="pb-wpm">
+        <label class="pb-label">WPM: {{ playbackWpm }}</label>
+        <input class="pb-slider" type="range" min="5" max="30" step="1"
+               [(ngModel)]="playbackWpm">
+      </div>
+      @if (!isPlaying) {
+        <button class="btn-play" (click)="startPlayback()" [disabled]="!playbackText.trim()">
+          ▶ PLAY
+        </button>
+      } @else {
+        <button class="btn-stop" (click)="stopPlayback()">
+          ■ STOP
+        </button>
+      }
+    </div>
+  </div>
+
+  <!-- ── Output bar ──────────────────────────────────────────────── -->
+  <div class="output-bar">
+    @if (practiceTarget) {
+      <div class="practice-display">
+        <div class="practice-chars">
+          @for (c of practiceChars; track $index) {
+            <span class="pc"
+                  [class.pc-matched]="c.matched"
+                  [class.pc-current]="c.current"
+                  [class.pc-space]="c.char === ' '">{{ c.char === ' ' ? '␣' : c.char }}</span>
+          }
+        </div>
+        @if (practiceComplete) {
+          <span class="practice-done">✓</span>
+        }
+        <button class="btn-dismiss-practice" (click)="dismissPractice()">✕</button>
+      </div>
+    } @else {
+      <div class="output-text" aria-live="polite" aria-atomic="true">{{ outputText || ' ' }}</div>
+    }
+    <div class="output-actions">
+      <button class="btn-pb-open" (click)="showPlayback = !showPlayback; showAchievements = false"
+              [class.active]="showPlayback">▶</button>
+      <button class="btn-space"  (click)="addSpace()">SPC</button>
+      <button class="btn-clear"  (click)="clearOutput()">CLR</button>
+    </div>
+  </div>
+
+  <!-- ── Achievements sheet ─────────────────────────────────────── -->
+  <div class="achievements-panel" [class.open]="showAchievements">
+    <div class="ach-header">
+      <span class="ach-title">ACHIEVEMENTS</span>
+      <span class="ach-score">{{ achievementsService.unlockedCount() }}/{{ achievementsService.total }}</span>
+      <button class="btn-dismiss" (click)="showAchievements = false">✕</button>
+    </div>
+    <div class="ach-scroll">
+      @for (cat of categories; track cat) {
+        <div class="ach-category">
+          <div class="ach-cat-label">{{ categoryLabels[cat] }}</div>
+          @for (a of achievementsInCategory(cat); track a.id) {
+            <div class="ach-row" [class.unlocked]="achievementsService.isUnlocked(a.id)"
+                 (click)="loadPracticeTarget(a)">
+              <span class="ach-icon">{{ achievementsService.isUnlocked(a.id) ? '🏆' : '🔒' }}</span>
+              <div class="ach-info">
+                <span class="ach-name">{{ a.label }}</span>
+                @if (a.hint) {
+                  <span class="ach-hint">{{ a.hint }}</span>
+                }
+              </div>
+              <span class="ach-challenge">{{ a.challenge }}</span>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  </div>
+
+  <!-- ── Toast ──────────────────────────────────────────────────── -->
+  @if (toastMessage) {
+    <div class="toast">{{ toastMessage }}</div>
+  }
+
+</div>
